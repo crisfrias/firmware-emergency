@@ -864,6 +864,18 @@ bool RadioInterface::shouldRebroadcastEarlyLikeRouter(meshtastic_MeshPacket *p)
     if (config.device.role == meshtastic_Config_DeviceConfig_Role_ROUTER) {
         return true;
     }
+#if EMERGENCY_SOS_RELAY_EARLY
+    // EMG_RELAY_ONCE_V1: the previous per-hop policy assigned ALERT=110 only
+    // after the EMG1 origin check and verified XEdDSA signature. The payload
+    // is already encrypted here: use LOCAL priority metadata, not portNum.
+    // Never accelerate our own packets or any non-broadcast transmission.
+    if (p && !isFromUs(p) && isBroadcast(p->to) &&
+        p->priority == meshtastic_MeshPacket_Priority_ALERT) {
+        LOG_INFO("EMG_RELAY_EARLY,from=%08x,mesh_id=%08x,priority=%u", p->from, p->id,
+                 (unsigned)p->priority);
+        return true;
+    }
+#endif
 
     return false;
 }

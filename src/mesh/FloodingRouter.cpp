@@ -1,4 +1,7 @@
 #include "FloodingRouter.h"
+#if EMERGENCY_SOS_RELAY_ONCE
+#include "modules/optional/Emergency/EmergencyRelayPriority.h"
+#endif
 #include "MeshTypes.h"
 #include "NodeDB.h"
 #include "configuration.h"
@@ -146,6 +149,18 @@ bool FloodingRouter::roleAllowsCancelingDupe(const meshtastic_MeshPacket *p)
 
 void FloodingRouter::perhapsCancelDupe(const meshtastic_MeshPacket *p)
 {
+#if EMERGENCY_SOS_RELAY_ONCE
+    // EMG_RELAY_ONCE_V1: keep the FIRST queued copy of a valid EMG1 ALERT.
+    // FloodingRouter::shouldFilterReceived() still discards this duplicate;
+    // no extra TX is queued. This deliberately trades extra airtime for coverage.
+    // An unsigned alert may use this exception, but NEVER gains ALERT=110 here.
+    if (p->transport_mechanism == meshtastic_MeshPacket_TransportMechanism_TRANSPORT_LORA &&
+        isBroadcast(p->to) && EmergencyRelayPriority::eligible(*p, false) &&
+        findInTxQueue(p->from, p->id)) {
+        LOG_INFO("EMG_RELAY_KEEP,from=%08x,mesh_id=%08x,relay=%02x", p->from, p->id, p->relay_node);
+        return;
+    }
+#endif
     if (p->transport_mechanism == meshtastic_MeshPacket_TransportMechanism_TRANSPORT_LORA && roleAllowsCancelingDupe(p)) {
         // cancel rebroadcast of this message *if* there was already one, unless we're a router!
         // But only LoRa packets should be able to trigger this.
